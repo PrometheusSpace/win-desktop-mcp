@@ -9,6 +9,7 @@ import queue
 import threading
 from typing import Any, Callable, Optional
 
+import hashlib
 import numpy as np
 import sounddevice as sd
 from google import genai
@@ -166,16 +167,19 @@ class LiveSkydiveSession:
                                 "mode": "immediate",
                             }
                         )
-                    # Stream 1 FPS low-size JPEG (<48 KiB) when screen sharing is toggled ON
+                    # Stream 1 FPS low-size JPEG (<48 KiB) ONLY when screen changed (OpenSky ScreenStream pattern)
                     if self.share_screen:
                         shot = capture_screenshot_jpeg(max_width=960, quality=50)
-                        await session.send(
-                            {
-                                "event_type": "input.video.append",
-                                "data": shot["base64"],
-                                "mime_type": "image/jpeg",
-                            }
-                        )
+                        digest = hashlib.blake2b(shot["base64"].encode("ascii"), digest_size=12).hexdigest()
+                        if digest != getattr(self, "_last_frame_digest", None):
+                            self._last_frame_digest = digest
+                            await session.send(
+                                {
+                                    "event_type": "input.video.append",
+                                    "data": shot["base64"],
+                                    "mime_type": "image/jpeg",
+                                }
+                            )
                     await asyncio.sleep(1.0)
 
             async def _recv_events() -> None:

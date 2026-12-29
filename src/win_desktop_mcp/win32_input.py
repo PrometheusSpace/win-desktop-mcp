@@ -229,12 +229,43 @@ def find_window(title_contains: Optional[str] = None, hwnd: Optional[int] = None
     return windows[0] if windows else None
 
 
-def focus_window(hwnd: int) -> bool:
+def focus_window(hwnd: int, timeout: float = 0.6) -> bool:
+    """Restore/focus a window and verify Windows actually switched foreground to it."""
     if user32.IsIconic(hwnd):
         user32.ShowWindow(hwnd, SW_RESTORE)
-    ok = bool(user32.SetForegroundWindow(hwnd))
-    time.sleep(0.08)
-    return ok
+    user32.SetForegroundWindow(hwnd)
+    deadline = time.perf_counter() + timeout
+    while time.perf_counter() < deadline:
+        if int(user32.GetForegroundWindow()) == int(hwnd):
+            time.sleep(0.05)
+            return True
+        time.sleep(0.03)
+    return int(user32.GetForegroundWindow()) == int(hwnd)
+
+
+def get_cursor_pos() -> Tuple[int, int]:
+    pt = wt.POINT()
+    user32.GetCursorPos(ctypes.byref(pt))
+    return int(pt.x), int(pt.y)
+
+
+def get_foreground_hwnd() -> int:
+    return int(user32.GetForegroundWindow())
+
+
+def align_pointer(x: int, y: int, tolerance: int = 10) -> None:
+    """Move cursor to (x, y) and verify it landed (pattern adapted from OpenSky input-guard.js)."""
+    move_mouse(x, y)
+    time.sleep(0.015)
+    cx, cy = get_cursor_pos()
+    if abs(cx - x) <= tolerance and abs(cy - y) <= tolerance:
+        return
+    # One retry before failing cleanly so we never click off-target
+    move_mouse(x, y)
+    time.sleep(0.015)
+    cx, cy = get_cursor_pos()
+    if abs(cx - x) > tolerance or abs(cy - y) > tolerance:
+        raise RuntimeError(f"Pointer guard: expected ({x},{y}) but cursor is at ({cx},{cy})")
 
 
 def _screen_to_abs(x: int, y: int) -> Tuple[int, int]:
@@ -271,7 +302,7 @@ def move_mouse(x: int, y: int) -> None:
 
 
 def click_mouse(x: int, y: int, button: str = "left", clicks: int = 1) -> None:
-    move_mouse(x, y)
+    align_pointer(x, y)
     time.sleep(0.02)
     b = button.lower()
     if b == "right":
