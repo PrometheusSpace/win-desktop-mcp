@@ -5,12 +5,16 @@ from __future__ import annotations
 import json
 from typing import Any, List, Optional
 
-from mcp.server.fastmcp import FastMCP
+try:
+    from mcp.server.mcpserver import MCPServer as _MCPServer
+except ImportError:
+    from mcp.server.fastmcp import FastMCP as _MCPServer  # type: ignore
+
 from mcp.types import ImageContent, TextContent
 
 from .engine import DesktopEngine
 
-mcp = FastMCP("win-desktop-mcp")
+mcp = _MCPServer("win-desktop-mcp")
 _engine = DesktopEngine(start_kill_switch=True)
 
 
