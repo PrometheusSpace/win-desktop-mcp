@@ -1,32 +1,39 @@
-﻿# win-desktop-mcp (v0.3.0)
+﻿# win-desktop-mcp (v0.5.0)
 
-Token-efficient, low-latency **hybrid Windows desktop controller** built as:
-1. **Standard MCP Server (`win-desktop-mcp`)** — plug into Antigravity/Gemini, Claude, Codex, Cursor, or any MCP client.
+Self-learning, ultra-low-token **hybrid Windows 11 desktop controller** combining the best engineering patterns from `windows-control-mcp`, `Windows-MCP`, `opensky`, and `opendive` — exposed simultaneously as:
+1. **Standard MCP Server (`win-desktop-mcp`)** — 10 focused tools for Antigravity/Gemini, Claude, Codex, Cursor, or any MCP client.
 2. **1-Line CLI (`win-desktop`)** — for Kimi, shell scripts, and Windows Sandbox.
-3. **Floating Gemini Skydive App (`win-desktop-app`)** — standalone always-on-top bar with **Eco Mode (`gemini-helium`, lowest tokens)** and **Live Skydive Mode (`gemini-live-1`, real-time voice + 1 FPS screen + text barge-in)**.
+3. **Collapsible Floating Pill (`START_skydive_bar.cmd` / `win-desktop-app`)** — sleek `356×44` draggable pill that expands on demand with **live runtime toggles**, **offline `faster-whisper` push-to-talk**, **Eco Mode (`gemini-helium`)**, and **Live Mode (`gemini-live-1`)**.
 
-## Core Highlights
-- **Windows UI Automation (UIA) text tree first:** Compact numbered elements (`[1] Button "Save" (880,720)`), ~150–350 ms latency, **zero tokens while idle**.
-- **Set-of-Mark (SoM) + Automatic Compressed JPEG Fallback:** Draws numbered boxes `[1]..[N]` on screenshots and auto-falls back to JPEG whenever an app is custom-drawn.
-- **Skydive-Style Live Click-Through HUD Overlay:** Transparent always-on-top Win32 overlay (`WS_EX_TRANSPARENT | WS_EX_NOACTIVATE`) showing a glowing cyan target ring + bounding highlight + floating top-right status pill (`F12 Stop`) without stealing focus.
-- **Pure-ctypes Win32 `SendInput` + Fast Clipboard Typing + Drag-and-Drop + Global `F12` Kill Switch.**
+---
 
-## Quick Install
+## What's New in v0.5.0
+1. **3-Tier 0-Image-Token Perception Ladder (`inspect_ui`):**
+   - **Tier 1:** Windows UI Automation (UIA) text tree (`0` image tokens).
+   - **Tier 2:** **Built-in Local Windows OCR (`Windows.Media.Ocr`)** — extracts clickable `[id] OCR "Balance Sheet" (x,y)` lines offline in ~80–200 ms for custom-drawn apps (TallyPrime, Electron, canvases) with **`0` image tokens**!
+   - **Tier 3:** Compressed Set-of-Mark (SoM) JPEG fallback only when both UIA and OCR return `< fallback_threshold` items.
+2. **Background-First Input Router (`auto` / `background` / `real`) + Self-Click Guard:**
+   - Tries silent UIA `Invoke`/`Toggle`/`Select`/`ValuePattern` → Win32 `PostMessage` (`WM_LBUTTONDOWN` / `WM_CHAR`) before touching your real cursor, with optional **Keep Mouse (`restore_cursor`)** and PID-checked self-click protection.
+3. **`WDA_EXCLUDEFROMCAPTURE` Gliding `"Gemini"` Arrow Cursor (`148×38`):**
+   - Smooth 8-step `112 ms` glide pointing directly at `(x, y)` — visible to **you**, **100% invisible to AI screenshots & OCR** (`SetWindowDisplayAffinity(0x11)`), auto-hides when idle, turns grey on `F12` pause.
+4. **Self-Learning Local Memory (`~/.win-desktop-mcp/learned_memory.json`):**
+   - Automatically learns each app's best perception tier & input route, stores per-app quirks/notes (`🧠 Learn`), and saves reusable **0-token macros** (`!workflow_name` or `memory_op(op="replay_workflow")`).
+5. **Offline Local Whisper Push-to-Talk (`faster-whisper` int8 CPU + Windows SAPI + `gemini-transcribe-1`):**
+   - Speak commands into Eco Mode with **0 streaming audio tokens** via `🎤 Talk`, or switch STT/Input/OCR/Cursor settings **live mid-session** right inside the floating pill.
+6. **Snapshot Generation IDs + `0–1000` Normalized Coordinates + `batch_act` + `wait_for`.**
+
+---
+
+## Quick Start
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[live]"
+.\.venv\Scripts\python.exe -m pip install -e ".[ocr,voice,live]"
+
+# Launch the Floating Pill
+.\START_skydive_bar.cmd
 ```
 
-## Run the Floating Gemini Skydive Bar (`v0.3.0`)
-```powershell
-$env:GEMINI_API_KEY = "your-api-key"
-.\.venv\Scripts\win-desktop-app.exe
-```
-- **Eco Mode (default):** Uses `gemini-helium` + UIA text-first (10×–50× lower token cost).
-- **Live Skydive Mode:** Uses `gemini-live-1` (`v1beta` Live Interactions WebSocket) for real-time 16 kHz mic / 24 kHz voice + optional 1 FPS screen streaming + instant text barge-in.
-
-## MCP Server Configuration
-Add to `~/.gemini/config/mcp_config.json` (Antigravity) or any MCP client:
+## MCP Configuration (`~/.gemini/config/mcp_config.json`)
 ```json
 {
   "mcpServers": {

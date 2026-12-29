@@ -1,4 +1,4 @@
-"""1-line CLI for non-MCP agents (Kimi, shell scripts, Windows Sandbox) and human testing."""
+"""1-line CLI v0.5.0 for non-MCP agents (Kimi, shell scripts, Windows Sandbox) and human testing."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 def main() -> int:
     parser = argparse.ArgumentParser(
         prog="win-desktop",
-        description="Token-efficient hybrid Windows UIA + Set-of-Mark JPEG desktop controller",
+        description="Token-efficient hybrid Windows UIA + Local WinRT OCR + SoM JPEG desktop controller",
     )
     sub = parser.add_subparsers(dest="cmd", required=True)
 
@@ -25,36 +25,49 @@ def main() -> int:
     p_focus.add_argument("--title", default=None)
     p_focus.add_argument("--hwnd", type=int, default=None)
 
-    p_insp = sub.add_parser("inspect", help="Inspect UIA text tree (auto-fallback to JPEG)")
+    p_insp = sub.add_parser("inspect", help="Inspect window (UIA -> Local OCR -> JPEG fallback)")
     p_insp.add_argument("--title", default=None)
     p_insp.add_argument("--hwnd", type=int, default=None)
     p_insp.add_argument("--max-depth", type=int, default=8)
     p_insp.add_argument("--max-elements", type=int, default=120)
     p_insp.add_argument("--fallback-threshold", type=int, default=4)
+    p_insp.add_argument("--no-ocr", action="store_true")
     p_insp.add_argument("--no-fallback", action="store_true")
     p_insp.add_argument("--save-screenshot", default=None)
     p_insp.add_argument("--json", action="store_true", dest="as_json")
 
-    p_shot = sub.add_parser("screenshot", help="Capture compressed JPEG screenshot (with optional Set-of-Mark boxes)")
+    p_shot = sub.add_parser("screenshot", help="Capture compressed JPEG screenshot")
     p_shot.add_argument("--title", default=None)
     p_shot.add_argument("--hwnd", type=int, default=None)
     p_shot.add_argument("--full-screen", action="store_true")
-    p_shot.add_argument("--annotate", action="store_true", help="Draw Set-of-Mark numbered boxes on UIA elements")
+    p_shot.add_argument("--annotate", action="store_true")
     p_shot.add_argument("--max-width", type=int, default=1280)
     p_shot.add_argument("--quality", type=int, default=65)
-    p_shot.add_argument("--out", required=True, help="Output JPEG path")
+    p_shot.add_argument("--out", required=True)
+
+    p_wait = sub.add_parser("wait", help="Wait locally for window or UIA/OCR text")
+    p_wait.add_argument("--title", default=None)
+    p_wait.add_argument("--text", default=None)
+    p_wait.add_argument("--timeout", type=float, default=8.0)
 
     p_act = sub.add_parser("act", help="Execute a mouse or keyboard action")
     p_act.add_argument("action", choices=["click", "double_click", "right_click", "drag", "move", "scroll", "type", "hotkey"])
     p_act.add_argument("--x", type=int, default=None)
     p_act.add_argument("--y", type=int, default=None)
+    p_act.add_argument("--norm-x", type=int, default=None)
+    p_act.add_argument("--norm-y", type=int, default=None)
     p_act.add_argument("--x2", type=int, default=None)
     p_act.add_argument("--y2", type=int, default=None)
     p_act.add_argument("--text", default=None)
-    p_act.add_argument("--keys", default=None, help="Plus-separated keys, e.g. ctrl+s")
+    p_act.add_argument("--keys", default=None)
     p_act.add_argument("--delta", type=int, default=-3)
     p_act.add_argument("--button", default="left")
+    p_act.add_argument("--mode", choices=["auto", "background", "real"], default="auto")
     p_act.add_argument("--no-clipboard", action="store_true")
+
+    p_mem = sub.add_parser("memory", help="Inspect or add self-learning local memory notes")
+    p_mem.add_argument("--app", default=None)
+    p_mem.add_argument("--add-note", default=None)
 
     args = parser.parse_args()
     eng = DesktopEngine(start_kill_switch=False, enable_overlay=False)
@@ -75,6 +88,7 @@ def main() -> int:
             max_depth=args.max_depth,
             max_elements=args.max_elements,
             fallback_threshold=args.fallback_threshold,
+            use_ocr=not args.no_ocr,
             allow_screenshot_fallback=not args.no_fallback,
             save_screenshot_path=save_p,
         )
@@ -87,12 +101,17 @@ def main() -> int:
                 print(res.get("error", "Unknown error"))
                 return 1
             w = res["window"]
-            print(f"# {w['title']} | hwnd={w['hwnd']} | mode={res['mode']} | elements={res['element_count']} | {res['elapsed_ms']}ms")
+            print(
+                f"# {w['title']} | hwnd={w['hwnd']} | snap={res['snapshot_id']} | mode={res['mode']} "
+                f"| uia={res['uia_count']} ocr={res['ocr_count']} | {res['elapsed_ms']}ms"
+            )
+            if res.get("learned_hint"):
+                print(res["learned_hint"])
             if res["tree_text"]:
                 print(res["tree_text"])
             if res.get("screenshot"):
                 s = res["screenshot"]
-                print(f"[screenshot_fallback] {s['scaled_size'][0]}x{s['scaled_size'][1]} ({s['bytes']} bytes, som_boxes={s.get('som_boxes', 0)}) saved={s['saved_path']}")
+                print(f"[screenshot_fallback] {s['scaled_size'][0]}x{s['scaled_size'][1]} ({s['bytes']} bytes) saved={s['saved_path']}")
         return 0
 
     if args.cmd == "screenshot":
@@ -105,9 +124,12 @@ def main() -> int:
             quality=args.quality,
             save_path=Path(args.out),
         )
-        s = res["screenshot"]
-        s.pop("base64", None)
+        res["screenshot"].pop("base64", None)
         print(json.dumps(res, indent=2))
+        return 0
+
+    if args.cmd == "wait":
+        print(json.dumps(eng.wait_for(title_contains=args.title, text_contains=args.text, timeout_s=args.timeout), indent=2))
         return 0
 
     if args.cmd == "act":
@@ -116,6 +138,8 @@ def main() -> int:
             action=args.action,
             x=args.x,
             y=args.y,
+            norm_x=args.norm_x,
+            norm_y=args.norm_y,
             x2=args.x2,
             y2=args.y2,
             text=args.text,
@@ -123,9 +147,17 @@ def main() -> int:
             delta=args.delta,
             button=args.button,
             use_clipboard=not args.no_clipboard,
+            input_mode=args.mode,
         )
         print(json.dumps(res, indent=2))
         return 0 if res.get("ok") else 1
+
+    if args.cmd == "memory":
+        if args.add_note:
+            print(json.dumps(eng.memory.add_note(args.app or "global", args.add_note), indent=2))
+        else:
+            print(json.dumps(eng.memory.dump(args.app), indent=2))
+        return 0
 
     return 0
 

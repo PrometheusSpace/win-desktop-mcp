@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "win-desktop-mcp"
-version = "0.4.0"
-description = "Token-efficient hybrid Windows UI Automation + Set-of-Mark JPEG + Gemini Live Skydive desktop controller (MCP server + CLI + Floating App)"
+version = "0.5.0"
+description = "Self-learning hybrid Windows desktop controller: UIA + Local WinRT OCR + SoM JPEG + Background Routing + Local Whisper + Gemini Live Floating Pill (MCP + CLI + App)"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
@@ -16,6 +16,19 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+ocr = [
+    "winrt-runtime>=3.0.0",
+    "winrt-Windows.Media.Ocr>=3.0.0",
+    "winrt-Windows.Globalization>=3.0.0",
+    "winrt-Windows.Graphics.Imaging>=3.0.0",
+    "winrt-Windows.Storage.Streams>=3.0.0",
+    "winrt-Windows.Security.Cryptography>=3.0.0",
+]
+voice = [
+    "faster-whisper>=1.1.0",
+    "sounddevice>=0.5.0",
+    "numpy>=1.26.0",
+]
 live = [
     "google-genai>=3.8.0",
     "sounddevice>=0.5.0",

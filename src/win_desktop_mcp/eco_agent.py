@@ -1,4 +1,4 @@
-"""Eco Mode: Low-token turn-based desktop agent powered by Gemini Helium (Interactions API)."""
+"""Eco Mode: Low-token, self-learning desktop agent powered by Gemini Helium (Interactions API)."""
 
 from __future__ import annotations
 
@@ -14,7 +14,6 @@ DEFAULT_ECO_MODEL = "gemini-helium"
 
 
 def _extract_function_calls(interaction: Any) -> List[Any]:
-    """Extract function_call outputs from a google-genai 3.x Interaction object."""
     calls: List[Any] = []
     outputs = getattr(interaction, "outputs", None) or []
     for item in outputs:
@@ -24,7 +23,7 @@ def _extract_function_calls(interaction: Any) -> List[Any]:
 
 
 class EcoDesktopAgent:
-    """Runs token-efficient UIA-first desktop tasks using `gemini-helium`."""
+    """Runs token-efficient UIA/OCR-first desktop tasks using `gemini-helium` + learned local memory."""
 
     def __init__(
         self,
@@ -42,24 +41,39 @@ class EcoDesktopAgent:
 
     def _get_client(self) -> genai.Client:
         if self._client is None:
-            if not self.api_key:
+            key = self.api_key or os.environ.get("GEMINI_API_KEY")
+            if not key:
                 raise RuntimeError("GEMINI_API_KEY is not set.")
-            self._client = genai.Client(api_key=self.api_key)
+            self._client = genai.Client(api_key=key)
         return self._client
 
     def run_task(self, user_prompt: str, max_steps: int = 12) -> str:
-        """Execute a user request across up to `max_steps` tool-calling turns."""
+        # 0-token instant shortcut if user invokes a saved workflow directly (`!workflow_name`)
+        stripped = user_prompt.strip()
+        if stripped.startswith("!"):
+            wf_name = stripped[1:].strip()
+            wf = self.engine.memory.get_workflow(wf_name)
+            if wf:
+                self.on_log(f"[0-Token Macro] Replaying '{wf_name}' ({len(wf['steps'])} steps)...")
+                res = self.engine.batch_act(wf["steps"])
+                msg = f"Macro '{wf_name}' completed ({res['completed_steps']} steps, ok={res['ok']})."
+                self.on_log(msg)
+                return msg
+
         client = self._get_client()
+        mem_hint = self.engine.memory.get_context_hint()
+        sys_inst = SYSTEM_INSTRUCTION + (f"\n\nLearned local memory:\n{mem_hint}" if mem_hint else "")
         current_input: Any = user_prompt
 
         for step in range(1, max_steps + 1):
             self.engine.kill_switch.assert_safe()
-            self.on_log(f"[Eco step {step}] Thinking ({self.model})...")
+            self.on_log(f"[Eco #{step}] {self.model} (low thinking)...")
             kwargs: dict = {
                 "model": self.model,
                 "input": current_input,
-                "system_instruction": SYSTEM_INSTRUCTION,
+                "system_instruction": sys_inst,
                 "tools": INTERACTION_TOOLS,
+                "generation_config": {"thinking_level": "low"},
             }
             if self.previous_interaction_id:
                 kwargs["previous_interaction_id"] = self.previous_interaction_id
@@ -79,7 +93,7 @@ class EcoDesktopAgent:
                 call_id = getattr(call, "id", None) or getattr(call, "call_id", "")
                 name = getattr(call, "name", "")
                 args = getattr(call, "arguments", None) or {}
-                self.on_log(f"[Eco tool] {name}({args})")
+                self.on_log(f"[Tool] {name}({args})")
                 result_text, img_b64 = execute_tool(self.engine, name, args)
                 next_parts.append(
                     {
@@ -90,13 +104,7 @@ class EcoDesktopAgent:
                     }
                 )
                 if img_b64:
-                    next_parts.append(
-                        {
-                            "type": "image",
-                            "data": img_b64,
-                            "mime_type": "image/jpeg",
-                        }
-                    )
+                    next_parts.append({"type": "image", "data": img_b64, "mime_type": "image/jpeg"})
             current_input = next_parts
 
         return "Reached max_steps limit."
