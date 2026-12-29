@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from typing import Any, List, Optional
 
 try:
@@ -15,7 +16,8 @@ from mcp.types import ImageContent, TextContent
 from .engine import DesktopEngine
 
 mcp = _MCPServer("win-desktop-mcp")
-_engine = DesktopEngine(start_kill_switch=True)
+_ENABLE_OVERLAY = os.environ.get("WIN_DESKTOP_OVERLAY", "1") != "0"
+_engine = DesktopEngine(start_kill_switch=True, enable_overlay=_ENABLE_OVERLAY)
 
 
 @mcp.tool()
@@ -78,14 +80,16 @@ def screenshot(
     title_contains: Optional[str] = None,
     hwnd: Optional[int] = None,
     full_screen: bool = False,
+    annotate: bool = True,
     max_width: int = 1280,
     quality: int = 65,
 ) -> List[Any]:
-    """Capture an on-demand compressed JPEG screenshot of a window or the full screen."""
+    """Capture an on-demand compressed JPEG screenshot (with optional Set-of-Mark numbered boxes)."""
     res = _engine.screenshot(
         title_contains=title_contains,
         hwnd=hwnd,
         full_screen=full_screen,
+        annotate=annotate,
         max_width=max_width,
         quality=quality,
     )
@@ -97,6 +101,7 @@ def screenshot(
         "scaled_size": shot["scaled_size"],
         "scale": shot["scale"],
         "bytes": shot["bytes"],
+        "som_boxes": shot.get("som_boxes", 0),
     }
     return [
         TextContent(type="text", text=json.dumps(meta)),
@@ -110,15 +115,18 @@ def act(
     element_id: Optional[int] = None,
     x: Optional[int] = None,
     y: Optional[int] = None,
+    x2: Optional[int] = None,
+    y2: Optional[int] = None,
     text: Optional[str] = None,
     keys: Optional[List[str]] = None,
     delta: int = -3,
     button: str = "left",
+    use_clipboard: bool = True,
 ) -> str:
-    """Perform a low-latency mouse or keyboard action.
+    """Perform a low-latency mouse or keyboard action with live Skydive-style visual highlight.
 
-    Supported actions: click, double_click, right_click, move, scroll, type, hotkey.
-    Pass `element_id` (from inspect_ui) or raw screen coordinates `(x, y)`.
+    Supported actions: click, double_click, right_click, drag, move, scroll, type, hotkey.
+    Pass `element_id` (from inspect_ui/screenshot) or raw screen coordinates `(x, y)`.
     Press F12 anytime to trigger the global kill switch.
     """
     res = _engine.act(
@@ -126,10 +134,13 @@ def act(
         element_id=element_id,
         x=x,
         y=y,
+        x2=x2,
+        y2=y2,
         text=text,
         keys=keys,
         delta=delta,
         button=button,
+        use_clipboard=use_clipboard,
     )
     return json.dumps(res)
 

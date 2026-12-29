@@ -1,11 +1,12 @@
-﻿# win-desktop-mcp
+﻿# win-desktop-mcp (v0.2.0)
 
 Token-efficient, low-latency **hybrid Windows desktop controller** built as both a **standard MCP server** (for Gemini/Antigravity, Claude, Codex, and any MCP client) and a **1-line CLI** (for Kimi, shell scripts, and Windows Sandbox).
 
-## Why Hybrid (UIA-First + Screenshot Fallback)?
-1. **Windows UI Automation (UIA) text tree first:** Extracts interactive controls as compact numbered lines (`[1] Button "Save" (880,720)`). Costs ~200â€“600 tokens per step with ~150 ms latency and **zero tokens while idle**.
-2. **Automatic compressed JPEG fallback:** If an app is custom-drawn (e.g. canvas, games, legacy Win32/OpenGL, or a VM window) and returns fewer than `fallback_threshold` UIA elements, it automatically captures a resized, compressed JPEG screenshot.
-3. **Pure-ctypes Win32 `SendInput`:** Instant mouse/keyboard control with Per-Monitor DPI Awareness V2 and a **global `F12` emergency kill switch**.
+## Features (v0.2.0)
+1. **Windows UI Automation (UIA) text tree first:** Extracts interactive controls as compact numbered lines (`[1] Button "Save" (880,720)`). Costs ~200–600 tokens per step with ~150–350 ms latency and **zero tokens while idle**.
+2. **Set-of-Mark (SoM) + Automatic Compressed JPEG Fallback:** Draws crisp numbered bounding boxes (`[1]..[N]`) onto compressed JPEG screenshots (inspired by Microsoft UFO / Windows-MCP), and automatically falls back to a JPEG whenever a custom-drawn app returns `< fallback_threshold` UIA elements.
+3. **Skydive-Style Live Click-Through HUD Overlay:** Transparent always-on-top Win32 overlay (`WS_EX_TRANSPARENT | WS_EX_NOACTIVATE`) that flashes a glowing target ring + bounding highlight + floating top-right status pill (`win-desktop | Action | F12 Stop`) without stealing focus. *(Disable via `WIN_DESKTOP_OVERLAY=0`.)*
+4. **Pure-ctypes Win32 `SendInput` + Fast Clipboard Typing + Drag-and-Drop:** Instant mouse/keyboard control with Per-Monitor DPI Awareness V2, fast Unicode clipboard paste (`Ctrl+V`) for long strings, smooth `drag`, and a **global `F12` emergency kill switch**.
 
 ## Quick Install
 ```powershell
@@ -14,24 +15,25 @@ python -m venv .venv
 ```
 
 ## MCP Server Configuration
-Add to any MCP client (`mcp_config.json`, Claude Desktop, Cursor, Antigravity, etc.):
+Add to any MCP client (`~/.gemini/config/mcp_config.json`, Claude Desktop, Cursor, Antigravity, etc.):
 ```json
 {
   "mcpServers": {
     "win-desktop": {
-      "command": "C:\\Users\\admin\\Documents\\win-desktop-mcp\\.venv\\Scripts\\win-desktop-mcp.exe"
+      "command": "C:\\Users\\admin\\Documents\\win-desktop-mcp\\.venv\\Scripts\\win-desktop-mcp.exe",
+      "args": []
     }
   }
 }
 ```
 
 ### Exposed MCP Tools
-- `list_windows()` â€” visible top-level windows with `hwnd`, `pid`, `title`, `rect`
-- `focus_window(title_contains?, hwnd?)` â€” restore and focus a window
-- `inspect_ui(title_contains?, hwnd?, max_depth=8, max_elements=120, fallback_threshold=4)` â€” UIA text tree + automatic JPEG fallback
-- `screenshot(title_contains?, hwnd?, full_screen=false, max_width=1280, quality=65)` â€” on-demand compressed JPEG
-- `act(action, element_id?, x?, y?, text?, keys?, delta?, button?)` â€” `click`, `double_click`, `right_click`, `move`, `scroll`, `type`, `hotkey`
-- `reset_kill_switch()` â€” reset after pressing `F12`
+- `list_windows()` — visible top-level windows with `hwnd`, `pid`, `title`, `rect`
+- `focus_window(title_contains?, hwnd?)` — restore and focus a window
+- `inspect_ui(title_contains?, hwnd?, max_depth=8, max_elements=120, fallback_threshold=4)` — UIA text tree + automatic JPEG fallback
+- `screenshot(title_contains?, hwnd?, full_screen=false, annotate=true, max_width=1280, quality=65)` — on-demand compressed JPEG with Set-of-Mark numbered boxes
+- `act(action, element_id?, x?, y?, x2?, y2?, text?, keys?, delta?, button?, use_clipboard=true)` — `click`, `double_click`, `right_click`, `drag`, `move`, `scroll`, `type`, `hotkey`
+- `reset_kill_switch()` — reset after pressing `F12`
 
 ## CLI Usage (for Kimi / Shell / Sandbox)
 ```powershell
@@ -41,14 +43,12 @@ win-desktop list
 # Inspect active window (UIA text tree, auto JPEG fallback if custom-drawn)
 win-desktop inspect --save-screenshot fallback.jpg
 
-# Inspect a specific window by title
-win-desktop inspect --title "Notepad"
+# Capture Set-of-Mark annotated screenshot of a window
+win-desktop screenshot --title "Program Manager" --annotate --out som.jpg
 
-# On-demand compressed screenshot
-win-desktop screenshot --full-screen --out screen.jpg
-
-# Click / type / hotkey
+# Click / drag / fast type / hotkey
 win-desktop act click --x 500 --y 300
-win-desktop act type --text "Hello world"
+win-desktop act drag --x 100 --y 100 --x2 400 --y2 300
+win-desktop act type --text "Fast Unicode clipboard paste!"
 win-desktop act hotkey --keys "ctrl+s"
 ```

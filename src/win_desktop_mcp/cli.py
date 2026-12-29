@@ -15,7 +15,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 def main() -> int:
     parser = argparse.ArgumentParser(
         prog="win-desktop",
-        description="Token-efficient hybrid Windows UIA + screenshot desktop controller",
+        description="Token-efficient hybrid Windows UIA + Set-of-Mark JPEG desktop controller",
     )
     sub = parser.add_subparsers(dest="cmd", required=True)
 
@@ -35,25 +35,29 @@ def main() -> int:
     p_insp.add_argument("--save-screenshot", default=None)
     p_insp.add_argument("--json", action="store_true", dest="as_json")
 
-    p_shot = sub.add_parser("screenshot", help="Capture compressed JPEG screenshot")
+    p_shot = sub.add_parser("screenshot", help="Capture compressed JPEG screenshot (with optional Set-of-Mark boxes)")
     p_shot.add_argument("--title", default=None)
     p_shot.add_argument("--hwnd", type=int, default=None)
     p_shot.add_argument("--full-screen", action="store_true")
+    p_shot.add_argument("--annotate", action="store_true", help="Draw Set-of-Mark numbered boxes on UIA elements")
     p_shot.add_argument("--max-width", type=int, default=1280)
     p_shot.add_argument("--quality", type=int, default=65)
     p_shot.add_argument("--out", required=True, help="Output JPEG path")
 
     p_act = sub.add_parser("act", help="Execute a mouse or keyboard action")
-    p_act.add_argument("action", choices=["click", "double_click", "right_click", "move", "scroll", "type", "hotkey"])
+    p_act.add_argument("action", choices=["click", "double_click", "right_click", "drag", "move", "scroll", "type", "hotkey"])
     p_act.add_argument("--x", type=int, default=None)
     p_act.add_argument("--y", type=int, default=None)
+    p_act.add_argument("--x2", type=int, default=None)
+    p_act.add_argument("--y2", type=int, default=None)
     p_act.add_argument("--text", default=None)
     p_act.add_argument("--keys", default=None, help="Plus-separated keys, e.g. ctrl+s")
     p_act.add_argument("--delta", type=int, default=-3)
     p_act.add_argument("--button", default="left")
+    p_act.add_argument("--no-clipboard", action="store_true")
 
     args = parser.parse_args()
-    eng = DesktopEngine(start_kill_switch=False)
+    eng = DesktopEngine(start_kill_switch=False, enable_overlay=False)
 
     if args.cmd == "list":
         print(json.dumps(eng.get_windows(), indent=2))
@@ -88,7 +92,7 @@ def main() -> int:
                 print(res["tree_text"])
             if res.get("screenshot"):
                 s = res["screenshot"]
-                print(f"[screenshot_fallback] {s['scaled_size'][0]}x{s['scaled_size'][1]} ({s['bytes']} bytes) saved={s['saved_path']}")
+                print(f"[screenshot_fallback] {s['scaled_size'][0]}x{s['scaled_size'][1]} ({s['bytes']} bytes, som_boxes={s.get('som_boxes', 0)}) saved={s['saved_path']}")
         return 0
 
     if args.cmd == "screenshot":
@@ -96,6 +100,7 @@ def main() -> int:
             title_contains=args.title,
             hwnd=args.hwnd,
             full_screen=args.full_screen,
+            annotate=args.annotate,
             max_width=args.max_width,
             quality=args.quality,
             save_path=Path(args.out),
@@ -111,10 +116,13 @@ def main() -> int:
             action=args.action,
             x=args.x,
             y=args.y,
+            x2=args.x2,
+            y2=args.y2,
             text=args.text,
             keys=keys,
             delta=args.delta,
             button=args.button,
+            use_clipboard=not args.no_clipboard,
         )
         print(json.dumps(res, indent=2))
         return 0 if res.get("ok") else 1

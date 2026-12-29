@@ -298,6 +298,63 @@ def scroll_mouse(delta: int, x: Optional[int] = None, y: Optional[int] = None) -
     ])
 
 
+def drag_mouse(x1: int, y1: int, x2: int, y2: int, button: str = "left", steps: int = 12, duration: float = 0.18) -> None:
+    """Smoothly drag from (x1, y1) to (x2, y2) using native SendInput."""
+    b = button.lower()
+    down, up = (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP) if b == "right" else (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP)
+    move_mouse(x1, y1)
+    time.sleep(0.03)
+    _send_inputs([INPUT(type=INPUT_MOUSE, u=_INPUT_UNION(mi=MOUSEINPUT(0, 0, 0, down, 0, 0)))])
+    steps = max(2, steps)
+    step_delay = max(0.005, duration / steps)
+    for i in range(1, steps + 1):
+        nx = int(x1 + (x2 - x1) * (i / steps))
+        ny = int(y1 + (y2 - y1) * (i / steps))
+        move_mouse(nx, ny)
+        time.sleep(step_delay)
+    _send_inputs([INPUT(type=INPUT_MOUSE, u=_INPUT_UNION(mi=MOUSEINPUT(0, 0, 0, up, 0, 0)))])
+    time.sleep(0.03)
+
+
+CF_UNICODETEXT = 13
+GMEM_MOVEABLE = 0x0002
+
+
+def _set_clipboard_unicode(text: str) -> bool:
+    if not user32.OpenClipboard(None):
+        return False
+    try:
+        user32.EmptyClipboard()
+        data = (text + "\0").encode("utf-16-le")
+        kernel32.GlobalAlloc.restype = wt.HGLOBAL
+        kernel32.GlobalLock.argtypes = [wt.HGLOBAL]
+        kernel32.GlobalLock.restype = ctypes.c_void_p
+        kernel32.GlobalUnlock.argtypes = [wt.HGLOBAL]
+        user32.SetClipboardData.argtypes = [wt.UINT, wt.HANDLE]
+        hmem = kernel32.GlobalAlloc(GMEM_MOVEABLE, len(data))
+        if not hmem:
+            return False
+        ptr = kernel32.GlobalLock(hmem)
+        if not ptr:
+            return False
+        ctypes.memmove(ptr, data, len(data))
+        kernel32.GlobalUnlock(hmem)
+        user32.SetClipboardData(CF_UNICODETEXT, hmem)
+        return True
+    finally:
+        user32.CloseClipboard()
+
+
+def paste_text(text: str) -> bool:
+    """Fast Unicode text entry via Windows clipboard + Ctrl+V (borrowed from Windows-MCP)."""
+    if not _set_clipboard_unicode(text):
+        return False
+    time.sleep(0.02)
+    press_hotkey(["ctrl", "v"])
+    time.sleep(0.03)
+    return True
+
+
 def type_text(text: str, interval: float = 0.005) -> None:
     for ch in text:
         if ch == "\n":
