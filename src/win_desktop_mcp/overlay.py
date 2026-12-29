@@ -1,4 +1,4 @@
-"""Gliding `WDA_EXCLUDEFROMCAPTURE` labeled arrow cursor (`132x36`) — visible to user, invisible to AI screenshots."""
+"""Gliding `WDA_EXCLUDEFROMCAPTURE` labeled AI arrow cursor with fading trail — visible to user, invisible to AI screenshots."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import ctypes
 import queue
 import threading
 import time
-from typing import Any, Optional, Tuple
+from typing import Any, List, Optional, Tuple
 
 GWL_EXSTYLE = -20
 WS_EX_LAYERED = 0x00080000
@@ -17,12 +17,13 @@ WS_EX_NOACTIVATE = 0x08000000
 WDA_EXCLUDEFROMCAPTURE = 0x11
 
 TRANSPARENT_KEY = "#FF00FE"
-ACTIVE_COLOR = "#00B4D8"
+ACTIVE_COLOR = "#00D4FF"
+TRAIL_COLORS = ("#0077B6", "#0096C7", "#00B4D8", "#48CAE4", "#90E0EF")
 PAUSED_COLOR = "#6C757D"
 CURSOR_W = 148
 CURSOR_H = 38
-GLIDE_STEPS = 8
-GLIDE_MS = 14
+GLIDE_STEPS = 14
+GLIDE_MS = 18
 IDLE_HIDE_S = 10.0
 
 user32 = ctypes.windll.user32
@@ -48,11 +49,7 @@ def apply_clickthrough_and_exclude_capture(win: Any) -> Tuple[int, bool]:
 
 
 class SkydiveOverlay:
-    """Smoothly gliding labeled arrow cursor excluded from screen capture (`WDA_EXCLUDEFROMCAPTURE`).
-
-    Can either run its own background `tk.Tk()` thread (for headless MCP server)
-    or attach as a `tk.Toplevel(master)` inside the Floating Pill App so both get the cursor!
-    """
+    """Smoothly gliding labeled AI arrow cursor with fading trail dots, excluded from screen capture."""
 
     def __init__(self) -> None:
         self._q: "queue.Queue[tuple]" = queue.Queue()
@@ -122,27 +119,75 @@ class SkydiveOverlay:
             fill=ACTIVE_COLOR, outline="#FFFFFF", width=1.5,
         )
         pill = canvas.create_rectangle(19, 16, 145, 35, fill=ACTIVE_COLOR, outline="#FFFFFF", width=1)
-        tag = canvas.create_text(82, 25, text="Gemini", fill="#FFFFFF", font=("Segoe UI", 8, "bold"))
+        tag = canvas.create_text(82, 25, text="Gemini", fill="#0B132B", font=("Segoe UI", 8, "bold"))
 
         self.hwnd, self.capture_excluded = apply_clickthrough_and_exclude_capture(win)
-        state = {"x": 200, "y": 200, "shown": False, "last": 0.0}
+
+        # Lightweight fading trail dot windows (also click-through & excluded from capture)
+        trail_wins: List[Any] = []
+        for idx, col in enumerate(TRAIL_COLORS):
+            sz = 6 + idx * 2
+            tw = tk_mod.Toplevel(win)
+            tw.overrideredirect(True)
+            tw.attributes("-topmost", True)
+            tw.attributes("-transparentcolor", TRANSPARENT_KEY)
+            tw.attributes("-alpha", 0.0)
+            tw.configure(bg=TRANSPARENT_KEY)
+            tw.geometry(f"{sz}x{sz}+0+0")
+            tc = tk_mod.Canvas(tw, width=sz, height=sz, bg=TRANSPARENT_KEY, highlightthickness=0)
+            tc.pack()
+            tc.create_oval(1, 1, sz - 1, sz - 1, fill=col, outline="")
+            apply_clickthrough_and_exclude_capture(tw)
+            trail_wins.append((tw, sz))
+
+        state = {"x": 200, "y": 200, "shown": False, "last": 0.0, "history": []}
+
+        def _hide_trail() -> None:
+            for tw, _ in trail_wins:
+                tw.attributes("-alpha", 0.0)
+
+        def _update_trail(px: int, py: int) -> None:
+            hist = state["history"]
+            hist.append((px, py))
+            if len(hist) > len(trail_wins) + 1:
+                del hist[0]
+            # Draw oldest dots dimmer/smaller behind the arrow tip
+            pts = hist[:-1]
+            offset = len(trail_wins) - len(pts)
+            for i, (tw, sz) in enumerate(trail_wins):
+                pi = i - offset
+                if pi >= 0:
+                    tx, ty = pts[pi]
+                    tw.geometry(f"+{tx - sz // 2}+{ty - sz // 2}")
+                    tw.attributes("-alpha", round(0.18 + 0.14 * i, 2))
+                    tw.lift()
+                else:
+                    tw.attributes("-alpha", 0.0)
 
         def _set_visible(vis: bool) -> None:
             if vis != state["shown"]:
                 win.attributes("-alpha", 0.96 if vis else 0.0)
                 state["shown"] = vis
+                if not vis:
+                    _hide_trail()
+                    state["history"].clear()
 
         def _place(px: int, py: int) -> None:
             win.geometry(f"+{px}+{py}")
             state["x"], state["y"] = px, py
+            _update_trail(px, py)
 
         def _glide(tx: int, ty: int, step: int = 1) -> None:
             sx, sy = state["x"], state["y"]
             if not state["shown"] or step >= GLIDE_STEPS:
                 _place(tx, ty)
+                if step >= GLIDE_STEPS:
+                    win.after(220, _hide_trail)
                 return
-            f = step / float(GLIDE_STEPS)
-            _place(round(sx + (tx - sx) * f), round(sy + (ty - sy) * f))
+            t = step / float(GLIDE_STEPS)
+            # Smooth cubic ease-out so the glide feels natural like a human hand
+            eased = 1.0 - (1.0 - t) ** 3
+            _place(round(sx + (tx - sx) * eased), round(sy + (ty - sy) * eased))
             win.after(GLIDE_MS, _glide, tx, ty, step + 1)
 
         def _tick() -> None:
@@ -151,6 +196,7 @@ class SkydiveOverlay:
                     item = self._q.get_nowait()
                     kind = item[0]
                     if kind == "quit":
+                        _hide_trail()
                         win.destroy()
                         return
                     if kind == "hide":
