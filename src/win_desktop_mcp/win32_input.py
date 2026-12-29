@@ -179,9 +179,6 @@ def list_windows(include_empty: bool = False) -> List[WindowInfo]:
     def _cb(hwnd: int, _lparam: int) -> bool:
         if not user32.IsWindowVisible(hwnd):
             return True
-        ex_style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
-        if ex_style & WS_EX_TOOLWINDOW:
-            return True
         pid = wt.DWORD(0)
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
         if int(pid.value) == own_pid:
@@ -193,6 +190,9 @@ def list_windows(include_empty: bool = False) -> List[WindowInfo]:
         user32.GetWindowTextW(hwnd, buf, length + 1)
         title = buf.value.strip()
         if not title and not include_empty:
+            return True
+        ex_style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+        if (ex_style & WS_EX_TOOLWINDOW) and title != "Program Manager":
             return True
         rect = wt.RECT()
         user32.GetWindowRect(hwnd, ctypes.byref(rect))
