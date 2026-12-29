@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import ctypes.wintypes as wt
+import os
 import threading
 import time
 from dataclasses import dataclass
@@ -166,14 +167,24 @@ class KillSwitch:
 
 
 def list_windows(include_empty: bool = False) -> List[WindowInfo]:
-    """Return visible top-level windows with titles, PIDs, and bounding rects."""
+    """Return visible top-level app windows (excluding tool/overlay windows and our own cursor)."""
     fg = user32.GetForegroundWindow()
+    own_pid = os.getpid()
+    GWL_EXSTYLE = -20
+    WS_EX_TOOLWINDOW = 0x00000080
     results: List[WindowInfo] = []
 
     EnumWindowsProc = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
 
     def _cb(hwnd: int, _lparam: int) -> bool:
         if not user32.IsWindowVisible(hwnd):
+            return True
+        ex_style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+        if ex_style & WS_EX_TOOLWINDOW:
+            return True
+        pid = wt.DWORD(0)
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if int(pid.value) == own_pid:
             return True
         length = user32.GetWindowTextLengthW(hwnd)
         if length == 0 and not include_empty:
@@ -188,8 +199,6 @@ def list_windows(include_empty: bool = False) -> List[WindowInfo]:
         if rect.right - rect.left <= 0 or rect.bottom - rect.top <= 0:
             if not user32.IsIconic(hwnd):
                 return True
-        pid = wt.DWORD(0)
-        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
         results.append(
             WindowInfo(
                 hwnd=int(hwnd),
