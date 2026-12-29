@@ -15,7 +15,8 @@ from .live_agent import LiveSkydiveSession
 
 class FloatingSkydiveApp:
     def __init__(self) -> None:
-        self.engine = DesktopEngine(start_kill_switch=True, enable_overlay=True)
+        # Note: tkinter only allows one Tk() root per process; disable separate Tk overlay thread here.
+        self.engine = DesktopEngine(start_kill_switch=True, enable_overlay=False)
         self.eco = EcoDesktopAgent(self.engine, on_log=self._log_threadsafe)
         self.live: Optional[LiveSkydiveSession] = None
 
