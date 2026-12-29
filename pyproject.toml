@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "win-desktop-mcp"
+version = "0.1.0"
+description = "Token-efficient hybrid Windows UI Automation + compressed screenshot fallback desktop controller (MCP server + CLI)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "uiautomation>=2.0.20",
+    "mss>=9.0.1",
+    "Pillow>=10.0.0",
+    "mcp>=1.0.0",
+]
+
+[project.scripts]
+win-desktop-mcp = "win_desktop_mcp.mcp_server:main"
+win-desktop = "win_desktop_mcp.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
