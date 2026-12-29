@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "win-desktop-mcp"
-version = "0.2.0"
-description = "Token-efficient hybrid Windows UI Automation + compressed screenshot fallback desktop controller (MCP server + CLI)"
+version = "0.3.0"
+description = "Token-efficient hybrid Windows UI Automation + Set-of-Mark JPEG + Gemini Live Skydive desktop controller (MCP server + CLI + Floating App)"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
@@ -15,9 +15,17 @@ dependencies = [
     "mcp>=1.0.0",
 ]
 
+[project.optional-dependencies]
+live = [
+    "google-genai>=3.8.0",
+    "sounddevice>=0.5.0",
+    "numpy>=1.26.0",
+]
+
 [project.scripts]
 win-desktop-mcp = "win_desktop_mcp.mcp_server:main"
 win-desktop = "win_desktop_mcp.cli:main"
+win-desktop-app = "win_desktop_mcp.app:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

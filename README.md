@@ -1,21 +1,32 @@
-﻿# win-desktop-mcp (v0.2.0)
+﻿# win-desktop-mcp (v0.3.0)
 
-Token-efficient, low-latency **hybrid Windows desktop controller** built as both a **standard MCP server** (for Gemini/Antigravity, Claude, Codex, and any MCP client) and a **1-line CLI** (for Kimi, shell scripts, and Windows Sandbox).
+Token-efficient, low-latency **hybrid Windows desktop controller** built as:
+1. **Standard MCP Server (`win-desktop-mcp`)** — plug into Antigravity/Gemini, Claude, Codex, Cursor, or any MCP client.
+2. **1-Line CLI (`win-desktop`)** — for Kimi, shell scripts, and Windows Sandbox.
+3. **Floating Gemini Skydive App (`win-desktop-app`)** — standalone always-on-top bar with **Eco Mode (`gemini-helium`, lowest tokens)** and **Live Skydive Mode (`gemini-live-1`, real-time voice + 1 FPS screen + text barge-in)**.
 
-## Features (v0.2.0)
-1. **Windows UI Automation (UIA) text tree first:** Extracts interactive controls as compact numbered lines (`[1] Button "Save" (880,720)`). Costs ~200–600 tokens per step with ~150–350 ms latency and **zero tokens while idle**.
-2. **Set-of-Mark (SoM) + Automatic Compressed JPEG Fallback:** Draws crisp numbered bounding boxes (`[1]..[N]`) onto compressed JPEG screenshots (inspired by Microsoft UFO / Windows-MCP), and automatically falls back to a JPEG whenever a custom-drawn app returns `< fallback_threshold` UIA elements.
-3. **Skydive-Style Live Click-Through HUD Overlay:** Transparent always-on-top Win32 overlay (`WS_EX_TRANSPARENT | WS_EX_NOACTIVATE`) that flashes a glowing target ring + bounding highlight + floating top-right status pill (`win-desktop | Action | F12 Stop`) without stealing focus. *(Disable via `WIN_DESKTOP_OVERLAY=0`.)*
-4. **Pure-ctypes Win32 `SendInput` + Fast Clipboard Typing + Drag-and-Drop:** Instant mouse/keyboard control with Per-Monitor DPI Awareness V2, fast Unicode clipboard paste (`Ctrl+V`) for long strings, smooth `drag`, and a **global `F12` emergency kill switch**.
+## Core Highlights
+- **Windows UI Automation (UIA) text tree first:** Compact numbered elements (`[1] Button "Save" (880,720)`), ~150–350 ms latency, **zero tokens while idle**.
+- **Set-of-Mark (SoM) + Automatic Compressed JPEG Fallback:** Draws numbered boxes `[1]..[N]` on screenshots and auto-falls back to JPEG whenever an app is custom-drawn.
+- **Skydive-Style Live Click-Through HUD Overlay:** Transparent always-on-top Win32 overlay (`WS_EX_TRANSPARENT | WS_EX_NOACTIVATE`) showing a glowing cyan target ring + bounding highlight + floating top-right status pill (`F12 Stop`) without stealing focus.
+- **Pure-ctypes Win32 `SendInput` + Fast Clipboard Typing + Drag-and-Drop + Global `F12` Kill Switch.**
 
 ## Quick Install
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e .
+.\.venv\Scripts\python.exe -m pip install -e ".[live]"
 ```
 
+## Run the Floating Gemini Skydive Bar (`v0.3.0`)
+```powershell
+$env:GEMINI_API_KEY = "your-api-key"
+.\.venv\Scripts\win-desktop-app.exe
+```
+- **Eco Mode (default):** Uses `gemini-helium` + UIA text-first (10×–50× lower token cost).
+- **Live Skydive Mode:** Uses `gemini-live-1` (`v1beta` Live Interactions WebSocket) for real-time 16 kHz mic / 24 kHz voice + optional 1 FPS screen streaming + instant text barge-in.
+
 ## MCP Server Configuration
-Add to any MCP client (`~/.gemini/config/mcp_config.json`, Claude Desktop, Cursor, Antigravity, etc.):
+Add to `~/.gemini/config/mcp_config.json` (Antigravity) or any MCP client:
 ```json
 {
   "mcpServers": {
@@ -25,30 +36,4 @@ Add to any MCP client (`~/.gemini/config/mcp_config.json`, Claude Desktop, Curso
     }
   }
 }
-```
-
-### Exposed MCP Tools
-- `list_windows()` — visible top-level windows with `hwnd`, `pid`, `title`, `rect`
-- `focus_window(title_contains?, hwnd?)` — restore and focus a window
-- `inspect_ui(title_contains?, hwnd?, max_depth=8, max_elements=120, fallback_threshold=4)` — UIA text tree + automatic JPEG fallback
-- `screenshot(title_contains?, hwnd?, full_screen=false, annotate=true, max_width=1280, quality=65)` — on-demand compressed JPEG with Set-of-Mark numbered boxes
-- `act(action, element_id?, x?, y?, x2?, y2?, text?, keys?, delta?, button?, use_clipboard=true)` — `click`, `double_click`, `right_click`, `drag`, `move`, `scroll`, `type`, `hotkey`
-- `reset_kill_switch()` — reset after pressing `F12`
-
-## CLI Usage (for Kimi / Shell / Sandbox)
-```powershell
-# List visible windows
-win-desktop list
-
-# Inspect active window (UIA text tree, auto JPEG fallback if custom-drawn)
-win-desktop inspect --save-screenshot fallback.jpg
-
-# Capture Set-of-Mark annotated screenshot of a window
-win-desktop screenshot --title "Program Manager" --annotate --out som.jpg
-
-# Click / drag / fast type / hotkey
-win-desktop act click --x 500 --y 300
-win-desktop act drag --x 100 --y 100 --x2 400 --y2 300
-win-desktop act type --text "Fast Unicode clipboard paste!"
-win-desktop act hotkey --keys "ctrl+s"
 ```
