@@ -30,18 +30,10 @@ class FloatingPillApp:
         self.root.configure(bg="#0B132B")
 
         sw = self.root.winfo_screenwidth()
-        self._x = max(20, sw - PILL_W - 28)
-        self._y = 18
+        self._x = max(20, (sw - PILL_W) // 2)
+        self._y = 12
         self._expanded = False
         self.root.geometry(f"{PILL_W}x{PILL_H}+{self._x}+{self._y}")
-
-        # Attach WDA_EXCLUDEFROMCAPTURE both to the Pill itself AND to the gliding Toplevel cursor!
-        self.root.update_idletasks()
-        try:
-            pill_hwnd = int(self.root.wm_frame(), 16) or self.root.winfo_id()
-            ctypes.windll.user32.SetWindowDisplayAffinity(pill_hwnd, WDA_EXCLUDEFROMCAPTURE)
-        except Exception:
-            pass
 
         self.engine = DesktopEngine(start_kill_switch=True, enable_overlay=True, tk_master=self.root)
         self.eco = EcoDesktopAgent(self.engine, on_log=self._log_threadsafe)
@@ -51,10 +43,11 @@ class FloatingPillApp:
         self._drag_ox = 0
         self._drag_oy = 0
         self._build_ui()
+        self._keep_topmost()
 
     def _build_ui(self) -> None:
-        # Outer 1px cyan border frame
-        self.border = tk.Frame(self.root, bg="#00B4D8", padx=1, pady=1)
+        # Outer 2px bright neon-cyan border frame so the pill stands out against dark IDE titlebars
+        self.border = tk.Frame(self.root, bg="#00F5D4", padx=2, pady=2)
         self.border.pack(fill="both", expand=True)
         self.inner = tk.Frame(self.border, bg="#0B132B")
         self.inner.pack(fill="both", expand=True)
@@ -327,6 +320,14 @@ class FloatingPillApp:
         if self.engine.overlay:
             self.engine.overlay.stop()
         self.root.destroy()
+
+    def _keep_topmost(self) -> None:
+        try:
+            self.root.lift()
+            self.root.attributes("-topmost", True)
+        except Exception:
+            pass
+        self.root.after(1500, self._keep_topmost)
 
     def run(self) -> None:
         self.root.mainloop()
